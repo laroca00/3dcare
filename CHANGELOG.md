@@ -7,12 +7,17 @@ of this repository: https://github.com/laroca00/3dcare/commits/main
 
 ## 2026-11-28
 
-### The mug rests on the palm
+### A hand that holds the mug up, in a scene of its own
 - The hand no longer balances the freshly printed mug on its fingertips. The
-  palm faces up and the mug stands in its middle; the fingers point to the
-  left, relaxed and a little cupped, and the wrist bends back so the forearm
-  comes up from the bottom right of the picture. The still frames show the
-  new pose.
+  forearm comes straight up from the bottom middle of the picture, the wrist
+  bends back so the palm turns up, and the mug stands in the palm with the
+  fingers and thumb cupped up round its base. The hand is drawn a little
+  larger than life.
+- While the hand holds the mug, the moment is laid out as a page of its own:
+  the giant line rises clear above the mug as its title, the mug stands a
+  little below the middle with the hand under it, and the printer leaves the
+  picture. On narrow screens the mug stands lower, under the two-row title.
+- The still frames show the new pose.
 
 ## 2026-11-11
 

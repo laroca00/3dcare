@@ -1,34 +1,36 @@
-// A hand that rises under the freshly printed mug and carries it on its palm.
-// The model is "First Person hands rigged" by David Fischer (CC BY 4.0), in cm
-// like the mug; only its right arm is used. The palm faces up with the mug
-// standing in its middle, the fingers point away from the camera, relaxed and
-// a little cupped, and the wrist bends back so the forearm comes up from below
-// the picture.
+// A hand that comes straight up from below and holds the freshly printed mug
+// up to the camera. The model is "First Person hands rigged" by David Fischer
+// (CC BY 4.0), in cm like the mug; only its right arm is used. The forearm
+// stands upright with its front towards the camera, the wrist bends back so
+// the palm turns up under the mug, and the mug stands in the palm with the
+// fingers and thumb cupped up round its base.
 import * as THREE from "three";
 import { smoothstep } from "./timeline";
 
 export interface Hand {
   /** Add to the mug, so the hand moves with it. */
   object: THREE.Group;
-  /** reach 0..1: from below the picture to under the mug; grip 0..1: the palm settles under its base. */
+  /** reach 0..1: from below the picture to under the mug; grip 0..1: the fingers close under it. */
   update(reach: number, grip: number): void;
   dispose(): void;
 }
 
 const FINGERS = ["index", "middle", "ring", "pinky"] as const;
-/** How far each finger joint bends when the hand carries the mug (radians), knuckle first: relaxed, a little cupped. */
-const HOLDING = [0.25, 0.2, 0.15];
-const THUMB = [0.1, 0.15, 0.1];
-/** While it rises, the fingers are cupped this much of the way. */
-const OPEN = 0.5;
-/** How far the wrist bends back (radians), so the palm lies flat while the forearm rises towards it. */
-const WRIST_BACK = 0.85;
-/** Where the fingers point, in the mug's frame (the camera is at +z): away from the camera and a little to the left. */
-const FINGERS_POINT = new THREE.Vector3(-1, 0, -0.5).normalize();
-/** Where on the palm the mug stands: this far from the wrist towards the middle knuckle (0..1)... */
-const PALM_SPOT = 0.55;
+/** How far each finger joint bends when the hand holds the mug (radians), knuckle first: cupped up round its base. */
+const HOLDING = [0.5, 0.4, 0.3];
+const THUMB = [0.15, 0.3, 0.3];
+/** While it rises, the fingers are closed this much of the way. */
+const OPEN = 0.3;
+/** How far the wrist bends back (radians), so the palm turns up under the mug while the forearm stays upright. */
+const WRIST_BACK = 1.3;
+/** Where the forearm's front (the palm's side) faces, in the mug's frame (the camera is at +z): towards the camera, turned a little. */
+const PALM_FACES = new THREE.Vector3(0.15, 0, 1).normalize();
+/** Where in the palm the mug stands: this far from the wrist towards the middle knuckle (0..1)... */
+const PALM_SPOT = 0.5;
 /** ...and how far the palm's skin is above its bones (cm). */
 const PALM_SKIN = 1.2;
+/** The hand is drawn a little larger than life, so it reads under the mug as Oryzo's does under its coaster. */
+const HAND_SCALE = 1.3;
 /** How far below the hand starts (cm). */
 const AWAY = 46;
 
@@ -128,43 +130,40 @@ export async function loadHand(url: string): Promise<Hand> {
   const thumb = [1, 2, 3].map((j) => bone(`thumb0${j}R`));
   const rest = new Map([...joints.flat(), ...thumb].map((b) => [b, b.rotation.x]));
 
-  /** Bends the fingers: 0 as the model rests, 1 relaxed under the mug. */
+  const at = (b: THREE.Bone) => b.getWorldPosition(new THREE.Vector3());
+  // The hand's own directions, measured as the model rests: up the forearm
+  // into the hand, and out of the palm (for this model, across the knuckles
+  // from the little finger to the index, crossed with up the hand).
+  model.updateMatrixWorld(true);
+  const handBone = bone("handR");
+  const upHand = at(handBone).sub(at(bone("forearmR_0"))).normalize();
+  const across = at(joints[0][0]).sub(at(joints[3][0])).normalize();
+  const out = across.clone().cross(upHand).normalize();
+
+  /** Closes the hand: 0 as the model rests, 1 holding the mug. */
   function curl(amount: number) {
     joints.forEach((finger) => finger.forEach((b, j) => (b.rotation.x = rest.get(b)! + HOLDING[j] * amount)));
     thumb.forEach((b, j) => (b.rotation.x = rest.get(b)! + THUMB[j] * amount));
   }
 
-  const at = (b: THREE.Bone) => b.getWorldPosition(new THREE.Vector3());
-  // The hand's own directions, measured as the model rests: from the wrist
-  // to the middle knuckle, across the knuckles, and out of the palm (the side
-  // the fingertips curl towards).
-  model.updateMatrixWorld(true);
-  const handBone = bone("handR");
-  const knuckle = () => at(joints[1][0]);
-  const along = knuckle().sub(at(handBone)).normalize();
-  const across = at(joints[0][0]).sub(at(joints[3][0])).normalize();
-  const out = along.clone().cross(across).normalize();
-  curl(1);
-  model.updateMatrixWorld(true);
-  if (out.dot(at(bone("f_middle03R_end")).sub(knuckle())) < 0) out.negate();
-  // Bend the wrist back: the hand turns about the line across its knuckles,
-  // the fingers away from the palm's side.
-  const back = along.clone().applyAxisAngle(across, WRIST_BACK).dot(out) < 0 ? WRIST_BACK : -WRIST_BACK;
+  // Bend the wrist back: the hand turns about the line across its knuckles
+  // (for this model, by a negative angle), the fingers away from the palm's
+  // side, so the palm faces up.
+  const back = -WRIST_BACK;
   const parentTurn = handBone.parent!.getWorldQuaternion(new THREE.Quaternion()).invert();
   handBone.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(across.clone().applyQuaternion(parentTurn), back));
   model.updateMatrixWorld(true);
-  out.applyAxisAngle(across, back);
-  const wrist = at(handBone);
-  const forward = knuckle().sub(wrist).normalize();
+  const palm = out.clone().applyAxisAngle(across, back);
   // The mug stands in the middle of the palm.
-  const seat = wrist.lerp(knuckle(), PALM_SPOT).addScaledVector(out, PALM_SKIN);
-  // Turn the model so the palm faces up, the fingers point where they should,
-  // and the seat is at the middle of the mug's base.
-  const from = new THREE.Matrix4().makeBasis(forward, out, forward.clone().cross(out));
+  const seat = at(handBone).lerp(at(joints[1][0]), PALM_SPOT).addScaledVector(palm, PALM_SKIN);
+  // Turn the model so the forearm stands upright under the mug, the palm
+  // faces where it should, and the seat is at the middle of the mug's base.
+  const from = new THREE.Matrix4().makeBasis(upHand.clone().cross(out), upHand, out);
   const Y = new THREE.Vector3(0, 1, 0);
-  const to = new THREE.Matrix4().makeBasis(FINGERS_POINT, Y, FINGERS_POINT.clone().cross(Y));
+  const to = new THREE.Matrix4().makeBasis(Y.clone().cross(PALM_FACES), Y, PALM_FACES);
   const placed = new THREE.Group();
   placed.add(model);
+  placed.scale.setScalar(HAND_SCALE);
   model.applyMatrix4(to.multiply(from.invert()).multiply(new THREE.Matrix4().makeTranslation(-seat.x, -seat.y, -seat.z)));
 
   const object = new THREE.Group();
@@ -177,7 +176,7 @@ export async function loadHand(url: string): Promise<Hand> {
       object.visible = reach > 0.001;
       if (!object.visible) return;
       const settled = smoothstep(holding);
-      // It stops just short of the mug, then the palm comes up under its base.
+      // It stops just short of the mug, then comes up under it as the fingers close.
       object.position.y = -(1 - smoothstep(reach)) * AWAY - (1 - settled) * 1.5;
       curl(OPEN + (1 - OPEN) * settled);
     },

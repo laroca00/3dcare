@@ -203,9 +203,14 @@ const REVEAL_FORWARD = 22;
 /** How far the printer slides back into the dark behind it, and aside, out of the giant line's way. */
 const REVEAL_SLIDE = 80;
 const REVEAL_ASIDE = 105;
-/** While the hand carries the mug: how far the camera rises, and how far below the mug's middle it aims (cm). */
+/** While the hand holds the mug up: how far the camera rises, and how far above the mug's middle it aims (cm), so the mug stands a little below the middle of the picture with the hand under it... */
 const HELD_RISE = 4;
-const HELD_DROP = 6.5;
+const HELD_AIM_WIDE = 1;
+/** (Narrow screens set the line on two rows, so the mug stands lower.) */
+const HELD_AIM_NARROW = 5.5;
+/** ...and how far the giant line rises above the mug, so it reads as the scene's title over them. */
+const HELD_TYPE_LIFT_WIDE = 8;
+const HELD_TYPE_LIFT_NARROW = 13;
 /** ...and how much further back it stands, so the mug, the hand and the forearm all fit. */
 const HELD_BACK = 0.22;
 /** How far the camera is from the mug then; narrow screens need more room for the handles. */
@@ -542,11 +547,11 @@ export async function startScene(canvas: HTMLCanvasElement, opts: SceneOptions):
     mugMiddle.copy(mug).y += (LAYERS * LAYER_HEIGHT) / 2;
     revealView.copy(mugMiddle).addScaledVector(revealDir, (wide ? REVEAL_DISTANCE_WIDE : REVEAL_DISTANCE_NARROW) * (1 + HELD_BACK * held)).y += 3;
     // While the hand holds the mug up, the camera stands a little higher and
-    // further back and aims lower, so the hand and the forearm show under it.
+    // further back, so the hand and the forearm show under it.
     revealView.y += HELD_RISE * held;
     camera.position.lerp(revealView, hero);
     lookAt.copy(home).lerp(mugMiddle, hero);
-    lookAt.y -= HELD_DROP * held;
+    lookAt.y += (wide ? HELD_AIM_WIDE : HELD_AIM_NARROW) * held;
     // On narrow screens the text fills the top, so the desk sits lower in the view.
     if (above > 0) lookAt.lerp(deskTarget, smoothstep(above));
     if (!wide && above > 0) lookAt.z -= smoothstep(above) * 30;
@@ -1100,9 +1105,9 @@ export async function startScene(canvas: HTMLCanvasElement, opts: SceneOptions):
     box.object.rotation.y = Math.atan2(revealDir.x, revealDir.z) + (1 - pk.turn) * 0.6;
     box.update(pk.close, pk.open, pk.box);
     // The printer waits off to the side; it stays out of the package's
-    // picture, all but the branch that carries the mug.
+    // picture, and out of the hand's, all but the branch that carries the mug.
     // Only parts that were showing are hidden, and only they come back.
-    const printerHidden = pk.frame >= 0.5;
+    const printerHidden = pk.frame >= 0.5 || reveal.reach > 0.5;
     if (printerHidden && !hiddenForPackage.length) {
       for (const o of besideMug) if (o.visible) hiddenForPackage.push(o);
     }
@@ -1118,11 +1123,13 @@ export async function startScene(canvas: HTMLCanvasElement, opts: SceneOptions):
     lineup.object.rotation.y = -stage.rotation.y + 0.15;
     lineup.object.updateMatrixWorld();
     lineup.setReveal((outro - 0.08) / 0.5);
-    placeCamera(u, apart, center, mugWorld, zoom, printed, outro, r / 0.5, 1 - draw / 0.8, looks, pk, smoothstep(reveal.reach));
+    const held = smoothstep(reveal.reach);
+    placeCamera(u, apart, center, mugWorld, zoom, printed, outro, r / 0.5, 1 - draw / 0.8, looks, pk, held);
     heroMug = reveal.type > 0.6 && !opts.frozen;
     if (!heroMug) setTouchingMug(false);
-    // The line sits a little above the mug's middle, so the mug covers the lower half of the letters.
-    giantType.update(camera, typeCenter.copy(mugMiddle).setY(mugMiddle.y + 2.5), TYPE_BEHIND, reveal.type, wide);
+    // The line sits a little above the mug's middle, so the mug covers the lower half of the letters;
+    // while the hand holds the mug up, it rises clear above it.
+    giantType.update(camera, typeCenter.copy(mugMiddle).setY(mugMiddle.y + 2.5 + (wide ? HELD_TYPE_LIFT_WIDE : HELD_TYPE_LIFT_NARROW) * held), TYPE_BEHIND, reveal.type, wide);
     // The glow fades in while the mug is touched or held, and out again.
     const glowTarget = (touchingMug || handHolding) && reveal.type > 0.3 ? 1 : 0;
     glowAmount += (glowTarget - glowAmount) * (1 - Math.exp(-5 * dt));
