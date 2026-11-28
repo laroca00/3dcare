@@ -5,6 +5,15 @@ Fikirler Derneği) under WP5, Activity 5.1 (Dissemination of Project Results
 and Stakeholder Outreach). Every change is also recorded in the commit history
 of this repository: https://github.com/laroca00/3dcare/commits/main
 
+## 2026-11-28
+
+### The mug rests on the palm
+- The hand no longer balances the freshly printed mug on its fingertips. The
+  palm faces up and the mug stands in its middle; the fingers point to the
+  left, relaxed and a little cupped, and the wrist bends back so the forearm
+  comes up from the bottom right of the picture. The still frames show the
+  new pose.
+
 ## 2026-11-11
 
 ### One room, one voice
