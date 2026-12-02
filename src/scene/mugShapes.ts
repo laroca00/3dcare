@@ -115,11 +115,6 @@ export const SHAPES: Record<MugShapeId, MugShape> = {
   tgrip: { ...tgrip, sides: [1, -1] },
 };
 
-/** Where a hand takes hold of the handle on the +x side (cm from the axis, and up from the base): the outer curve of a loop, or the middle of the T-grip's bar. */
-export function handleGrip(id: MugShapeId): { x: number; y: number } {
-  return id === "tgrip" ? { x: MUG_RADIUS + 3.6, y: 4.5 } : { x: MUG_RADIUS + LOOP.out, y: LOOP.middle };
-}
-
 /** Width across the mug and its handles, seen from the side (cm). */
 export function mugWidth(id: MugShapeId): number {
   const shape = SHAPES[id];
