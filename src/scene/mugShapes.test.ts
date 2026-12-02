@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MUG_SHAPES, SHAPES, mugWidth } from "./mugShapes.ts";
-import { LAYERS } from "./storyMotion.ts";
+import { MUG_SHAPES, SHAPES, handleGrip, mugWidth } from "./mugShapes.ts";
+import { LAYERS, LAYER_HEIGHT, MUG_RADIUS } from "./storyMotion.ts";
 
 test("the measurements on the plan match each mug", () => {
   assert.equal(mugWidth("double"), 15.6);
@@ -19,4 +19,14 @@ test("every handle is printed inside the mug's layers, bottom first", () => {
       assert.ok(b.x + b.width / 2 <= reach + 1e-9, `${id} reaches past its outline`);
     }
   }
+});
+
+test("the hand grips each handle on the right, within its reach and the mug's height", () => {
+  for (const id of MUG_SHAPES) {
+    const { x, y } = handleGrip(id);
+    assert.ok(SHAPES[id].sides.includes(1));
+    assert.ok(x > MUG_RADIUS + 1 && x <= SHAPES[id].reach, `${id} x`);
+    assert.ok(y > 1 && y < LAYERS * LAYER_HEIGHT - 1, `${id} y`);
+  }
+  assert.deepEqual(handleGrip("double"), handleGrip("single"));
 });
