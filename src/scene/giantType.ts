@@ -12,8 +12,8 @@ const FONT = '700 {size}px "Inter Variable", Inter, system-ui, sans-serif';
 
 const STYLE: Record<Theme, { color: string; glow: string; blur: number }> = {
   // Plain cream letters with only a breath of light round them, like a printed poster.
-  dark: { color: "#f6efe2", glow: "rgba(246, 239, 226, 0.28)", blur: 0.05 },
-  light: { color: "#00756a", glow: "rgba(0, 117, 106, 0.5)", blur: 0.14 },
+  dark: { color: "#f6efe2", glow: "rgba(246, 239, 226, 0.14)", blur: 0.03 },
+  light: { color: "#00756a", glow: "rgba(0, 117, 106, 0.24)", blur: 0.06 },
 };
 
 export interface GiantType {

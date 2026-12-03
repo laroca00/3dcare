@@ -1,10 +1,13 @@
 // The opening desk: a self-healing cutting mat under the printer's drawing,
-// with a pencil and a steel ruler, seen from above as the story begins. The
+// with a paper clip, a pencil, filament spools, a caliper and pliers on the
+// wood, and a pen, a ruler, a knife and a plant on the mat, seen from above
+// as the story begins. The
 // project's wordmark is printed large along the mat's edge, as mats carry
 // their maker's name. Everything is painted on canvases; no image files.
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { Theme } from "../theme/theme";
+import { createDeskProps } from "./deskProps";
 
 /** Mat size in cm (the scene's units): large enough to fill the screen from above, like a big studio mat. */
 const MAT_W = 250;
@@ -13,12 +16,12 @@ const MAT_D = 180;
 const PX = 8;
 /** One square of the mat's grid, in cm: large, so the mat reads as if seen up close. */
 const CELL = 5.5;
-/** The pencil and the ruler are drawn large, so they read from above and invite a touch. */
-const PENCIL_SCALE = 2.2;
+/** The pencil is drawn large, so it reads from above and invites a touch. */
+const PENCIL_SCALE = 3.2;
 const RULER_SCALE = 1.7;
-/** The mat sits right of the middle, so the wooden desk shows under the opening text on the left. */
-const MAT_X = 86;
-const MAT_Z = -42;
+/** The mat sits right of the middle, so the wooden desk shows under the opening text on the left and below it. */
+const MAT_X = 106;
+const MAT_Z = -62;
 
 /** Something on the desk the visitor can pick up and move. */
 export interface DeskItem {
@@ -28,7 +31,7 @@ export interface DeskItem {
 
 export interface Desk {
   object: THREE.Group;
-  /** The pencil and the ruler, for pointing at and dragging. */
+  /** The pencil, the ruler and the knife, for pointing at and dragging. */
   items: DeskItem[];
   /** The item under the pointer (lifts a little) and the one being dragged (lifts more). */
   setHover(item: DeskItem | null): void;
@@ -37,7 +40,11 @@ export interface Desk {
   moveTo(item: DeskItem, point: THREE.Vector3): void;
   /** Height of the mat's top in world coordinates, for dragging on it. */
   topY(): number;
-  /** Eases the lifts; returns true while they still need frames. */
+  /** Where the pointer is on the desk (world coordinates), or null when it is away: things near it lean away. */
+  setPointer(point: THREE.Vector3 | null): void;
+  /** Things drop onto the desk one by one after `delay` seconds; Infinity keeps them hidden until called again. */
+  startEntrance(delay: number): void;
+  /** Eases the lifts, the pushes and the drop; returns true while they still need frames. */
   update(dt: number): boolean;
   /** 0..1: the desk fades out as the drawing becomes the printer. The caller keeps it square to the view. */
   setAmount(amount: number): void;
@@ -46,7 +53,7 @@ export interface Desk {
 }
 
 /**
- * A self-healing cutting mat, as studios use: deep green with a faint
+ * A self-healing cutting mat, as studios use: soft sage green with a faint
  * mottled texture, a cream grid of large squares, millimetre ticks and
  * numbers along the bottom and left edges, and rounded corners. The grid is
  * drawn large, so from the opening camera it reads like a mat seen up close.
@@ -57,7 +64,7 @@ function paintMat(canvas: HTMLCanvasElement) {
   const c = canvas.getContext("2d")!;
   const W = canvas.width;
   const H = canvas.height;
-  c.fillStyle = "#3b5847";
+  c.fillStyle = "#64705a";
   c.fillRect(0, 0, W, H);
   // A faint mottle, like the mat's rubbery surface.
   for (let i = 0; i < 9000; i++) {
@@ -166,26 +173,28 @@ function loadSurfaces(onLoad: () => void) {
 }
 
 /**
- * Photo-scanned objects on the desk (CC0, Poly Haven): a used pencil, a
- * blue pen and an eraser from "Stationery Supplies", a pair of pliers for
- * cleaning up prints, and a small potted succulent on the wood. They load
- * after the desk appears; `onLoad` asks for a new frame.
+ * Photo-scanned objects on the desk (CC0, Poly Haven): a blue pen and an
+ * eraser from "Stationery Supplies" on the mat's top right, a pair of pliers
+ * for cleaning up prints on the wood under the frosted card, and a small potted
+ * succulent in the mat's top right corner. They load after the desk appears;
+ * `onLoad` asks for a new frame.
  */
-async function loadScans(parent: THREE.Object3D, onLoad: () => void) {
+async function loadScans(parent: THREE.Object3D, onLoad: () => void, onPlace: (o: THREE.Object3D) => void) {
   // The loader comes in its own file, only when the desk needs it.
   const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
   const base = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/models/`;
   const loader = new GLTFLoader();
   /** Desk objects are drawn a little larger than life, like the rest of the desk. */
   const SCALE = 100 * 1.7;
-  const place = (o: THREE.Object3D, x: number, z: number, turn: number, lift = 0) => {
+  const place = (o: THREE.Object3D, x: number, z: number, turn: number, lift = 0, scale = 1) => {
     o.position.set(x, lift, z);
     o.rotation.y = turn;
-    o.scale.setScalar(SCALE);
+    o.scale.setScalar(SCALE * scale);
     o.traverse((m) => {
       if ((m as THREE.Mesh).isMesh) m.castShadow = m.receiveShadow = true;
     });
     parent.add(o);
+    onPlace(o);
   };
   const layDown = (o: THREE.Object3D) => {
     // Each piece is modelled lying along x; it rests on the desk.
@@ -201,15 +210,15 @@ async function loadScans(parent: THREE.Object3D, onLoad: () => void) {
       holder.add(layDown(node));
       return holder;
     };
-    place(pick("stationery_supplies_pencil_used"), -44, 40, 0.95, 0.3);
-    place(pick("stationery_supplies_pen_blue"), -30, 50, 1.2, 0.3);
-    place(pick("stationery_supplies_eraser"), -18, 54, -0.35, 0.3);
+    // The pen larger still, so it reads from above across the mat's corner.
+    place(pick("stationery_supplies_pen_blue"), 74, -55, -0.95, 0.3, 2.4);
+    place(pick("stationery_supplies_eraser"), 88, -23, -0.35, 0.3);
     onLoad();
   });
   loader.load(base + "pliers/pliers.gltf", (gltf) => {
     const pliers = new THREE.Group();
     pliers.add(layDown(gltf.scene));
-    place(pliers, 24, 54, -0.4);
+    place(pliers, -62, 31, -0.15);
     onLoad();
   });
   loader.load(base + "potted_plant_04/potted_plant_04.gltf", (gltf) => {
@@ -217,7 +226,7 @@ async function loadScans(parent: THREE.Object3D, onLoad: () => void) {
     gltf.scene.getObjectByName("potted_plant_04_ground")?.removeFromParent();
     const plant = new THREE.Group();
     plant.add(layDown(gltf.scene));
-    place(plant, 104, -50, 0.6);
+    place(plant, 110, -36, 0.6);
     onLoad();
   });
 }
@@ -265,10 +274,10 @@ export function createDesk(floorY: number, onLoad: () => void = () => {}): Desk 
   object.add(mat);
 
   // The wooden desk under the mat, reaching past every edge of the screen.
-  // Photographed oak veneer, warmed a little to sit with the mat.
+  // Photographed oak veneer, lightened to a soft honey colour.
   const deskMaterial = new THREE.MeshStandardMaterial({
     map: surfaces.oakColor,
-    color: 0xd9a77a,
+    color: 0xe3cab9,
     normalMap: surfaces.oakNormal,
     normalScale: new THREE.Vector2(0.6, 0.6),
     roughnessMap: surfaces.oakRough,
@@ -282,14 +291,14 @@ export function createDesk(floorY: number, onLoad: () => void = () => {}): Desk 
   desk.receiveShadow = true;
   object.add(desk);
 
-  // A yellow pencil (the project's yellow), with a ferrule and an eraser, lying at an angle.
+  // A dark graphite pencil, with a ferrule and an eraser, lying at an angle.
   const pencil = new THREE.Group();
-  const yellow = new THREE.MeshStandardMaterial({ color: 0xe6cfa6, roughness: 0.55 });
+  const pencilBody = new THREE.MeshStandardMaterial({ color: 0x3a3b3e, roughness: 0.5 });
   const woodMaterial = new THREE.MeshStandardMaterial({ color: 0xe2b98a, roughness: 0.8 });
   const graphite = new THREE.MeshStandardMaterial({ color: 0x2b2d30, roughness: 0.4, metalness: 0.3 });
   const ferruleMaterial = new THREE.MeshStandardMaterial({ color: 0xc8ccd0, roughness: 0.3, metalness: 1 });
   const eraserMaterial = new THREE.MeshStandardMaterial({ color: 0xff8f7a, roughness: 0.9 });
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 16, 6), yellow);
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 16, 6), pencilBody);
   const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.42, 2.2, 6), woodMaterial);
   cone.position.y = 9.1;
   const tip = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.5, 6), graphite);
@@ -299,14 +308,15 @@ export function createDesk(floorY: number, onLoad: () => void = () => {}): Desk 
   const eraser = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 1, 12), eraserMaterial);
   eraser.position.y = -9.7;
   pencil.add(body, cone, tip, ferrule, eraser);
-  pencil.rotation.set(0, 2.25, Math.PI / 2);
+  // On the wood at the bottom left, its tip pointing up towards the mat.
+  pencil.rotation.set(0, -2.47, Math.PI / 2);
   // Large on the desk, so it reads from above and invites a touch.
   pencil.scale.setScalar(PENCIL_SCALE);
-  pencil.position.set(42, 0.3 + 0.42 * PENCIL_SCALE, -40);
+  pencil.position.set(-66, 0.42 * PENCIL_SCALE, 0);
   // The graphite tip, in the pencil's own coordinates, for drawing on the mat.
   const tipPoint = new THREE.Vector3(0, 10.7, 0);
 
-  // A 30 cm steel ruler on the wood to the left of the mat, clear of the opening's text.
+  // A 30 cm steel ruler on the mat, lying along the drawing's right edge.
   const rulerCanvas = document.createElement("canvas");
   paintRuler(rulerCanvas);
   const rulerTexture = new THREE.CanvasTexture(rulerCanvas);
@@ -316,12 +326,13 @@ export function createDesk(floorY: number, onLoad: () => void = () => {}): Desk 
   const rulerTop = new THREE.MeshStandardMaterial({ map: rulerTexture, roughness: 0.4, metalness: 0.6 });
   // Box faces: +x, -x, +y (top), -y, +z, -z.
   const ruler = new THREE.Mesh(new THREE.BoxGeometry(32, 0.12, 3), [steel, steel, rulerTop, steel, steel, steel]);
-  ruler.rotation.y = 1.5;
+  ruler.rotation.y = 0.73;
   ruler.scale.set(RULER_SCALE, 1.5, RULER_SCALE);
-  ruler.position.set(-76, 0.08, -8);
+  ruler.position.set(37, 0.38, 13);
 
-  // --- The rest of the desk: what a 3D printing workshop's desk holds. ---
-  const S = PENCIL_SCALE;
+  // --- The rest of the desk. ---
+  /** The knife is drawn at the same larger-than-life scale. */
+  const S = 2.2;
   const extras: THREE.Material[] = [];
   const material = (params: THREE.MeshStandardMaterialParameters) => {
     const m = new THREE.MeshStandardMaterial(params);
@@ -342,8 +353,9 @@ export function createDesk(floorY: number, onLoad: () => void = () => {}): Desk 
   grooves.wrapS = grooves.wrapT = THREE.RepeatWrapping;
   grooves.repeat.set(1, 2.2);
 
-  // A snap-off utility knife, lying across the bottom right: an orange body
-  // with a grey grip, a slider on top and a segmented steel blade.
+  // A snap-off utility knife, lying across the bottom right corner, its blade
+  // towards the middle: an orange body with a grey grip, a slider on top and
+  // a segmented steel blade.
   const knife = new THREE.Group();
   const orange = material({ color: 0xf08a24, roughness: 0.35 });
   const greyGrip = material({ color: 0x4a4f55, roughness: 0.8 });
@@ -368,12 +380,12 @@ export function createDesk(floorY: number, onLoad: () => void = () => {}): Desk 
     knife.add(line);
   }
   knife.scale.setScalar(S * 1.35);
-  knife.rotation.y = 0.62;
-  knife.position.set(50, 0.3 + 0.65 * S * 1.35, 46);
+  knife.rotation.y = 2.5;
+  knife.position.set(102, 0.3 + 0.65 * S * 1.35, 36);
 
 
-  // Spools of filament on the wood at the top left, in the project's three
-  // colours: cardboard flanges with cut-out windows, the filament wound
+  // Spools of filament on the wood left of the mat, under the wordmark, in
+  // the project's three colours: cardboard flanges with cut-out windows, the filament wound
   // inside (the violet one half used), and a loose teal end that curls out
   // across the desk.
   const teal = material({ color: 0x2aa898, roughness: 0.42 });
@@ -406,37 +418,37 @@ export function createDesk(floorY: number, onLoad: () => void = () => {}): Desk 
     return spool;
   }
   const spool = makeSpool(teal, 1);
-  spool.scale.setScalar(0.85);
-  spool.position.set(-92, 0, -30);
+  spool.scale.setScalar(0.7);
+  spool.position.set(-52, 0, -47);
   const violetSpool = makeSpool(violet, 0.45);
-  violetSpool.scale.setScalar(0.85);
-  violetSpool.position.set(-114, 0, -18);
+  violetSpool.scale.setScalar(0.7);
+  violetSpool.position.set(-32, 0, -34);
   const yellowSpool = makeSpool(yellowFilament, 0.8);
-  yellowSpool.scale.setScalar(0.85);
-  yellowSpool.position.set(-128, 0, -42);
+  yellowSpool.scale.setScalar(0.7);
+  yellowSpool.position.set(-70, 0, -30);
   // The loose end: 1.75 mm filament, drawn at the desk's scale.
   const strand = new THREE.CatmullRomCurve3(
     [
-      [-84, 3, -27],
-      [-70, 0.4, -24],
-      [-64, 0.4, -28],
-      [-56, 0.4, -30],
-      [-50, 0.4, -24],
-      [-54, 0.4, -18],
-      [-46, 0.4, -14],
+      [-44, 3, -44],
+      [-36, 0.4, -50],
+      [-28, 0.4, -48],
+      [-22, 0.4, -54],
+      [-15, 0.4, -50],
+      [-17, 0.4, -44],
+      [-10, 0.4, -41],
     ].map(([x, y, z]) => new THREE.Vector3(x, y, z)),
   );
   const strandMesh = new THREE.Mesh(new THREE.TubeGeometry(strand, 80, 0.2, 6, false), teal);
 
-  // Snipped-off filament ends scattered on the wood, as on any printing desk.
+  // Snipped-off filament ends scattered on the wood round the spools, as on any printing desk.
   const scraps = new THREE.Group();
   const scrapColours = [violet, yellowFilament, teal, violet, yellowFilament];
   const scrapPlaces: [number, number, number, number][] = [
-    [-66, -6, 0.4, 4.5],
-    [-60, 4, 1.9, 3.2],
-    [-74, 10, 2.6, 5.2],
-    [-52, -2, 1.1, 2.6],
-    [-80, -14, 0.2, 3.6],
+    [-72, -34, 0.4, 4.5],
+    [-42, -60, 1.9, 3.2],
+    [-25, -14, 2.6, 5.2],
+    [-60, -62, 1.1, 2.6],
+    [-80, -8, 0.2, 3.6],
   ];
   scrapPlaces.forEach(([x, z, turn, length], i) => {
     const bend = new THREE.QuadraticBezierCurve3(new THREE.Vector3(-length / 2, 0, 0), new THREE.Vector3(0, 0, length * 0.25), new THREE.Vector3(length / 2, 0, 0));
@@ -446,7 +458,7 @@ export function createDesk(floorY: number, onLoad: () => void = () => {}): Desk 
     scraps.add(scrap);
   });
 
-  // A digital caliper on the mat: a steel beam with fixed and sliding jaws
+  // A digital caliper on the mat under the opening's words: a steel beam with fixed and sliding jaws
   // and a dark display, for measuring the parts a design is made to fit.
   const caliper = new THREE.Group();
   const steelBright = material({ color: 0xcfd4d8, roughness: 0.25, metalness: 1 });
@@ -480,10 +492,10 @@ export function createDesk(floorY: number, onLoad: () => void = () => {}): Desk 
   slideJaw.position.set(-7.6, 0, 2.6);
   caliper.add(beam, fixedJaw, slideBody, display, slideJaw);
   caliper.scale.setScalar(S * 0.6);
-  caliper.rotation.y = -0.3;
-  caliper.position.set(108, 0.3 + 0.2 * S, 58);
+  caliper.rotation.y = -0.1;
+  caliper.position.set(101, 0.3 + 0.2 * S, 14);
 
-  // A square sticky note on the mat with a pencil sketch of a mug's handle,
+  // A square sticky note on the mat, above the drawing, with a pencil sketch of a mug's handle,
   // the first idea of a design.
   const noteCanvas = document.createElement("canvas");
   noteCanvas.width = noteCanvas.height = 512;
@@ -531,9 +543,9 @@ export function createDesk(floorY: number, onLoad: () => void = () => {}): Desk 
   const noteMaterial = material({ map: noteTexture, roughness: 0.9 });
   const note = new THREE.Mesh(new THREE.BoxGeometry(14, 0.08, 14), [noteMaterial, noteMaterial, noteMaterial, noteMaterial, noteMaterial, noteMaterial]);
   note.rotation.y = 0.22;
-  note.position.set(-14, 0.36, 46);
+  note.position.set(-6.7, 0.36, -42.9);
 
-  // A bag of coffee on the wood, kraft paper with a dark label and a
+  // A bag of coffee on the wood at the bottom left, under the frosted card, kraft paper with a dark label and a
   // folded top: the morning the story ends with is waiting.
   const coffeeCanvas = document.createElement("canvas");
   coffeeCanvas.width = 400;
@@ -581,17 +593,53 @@ export function createDesk(floorY: number, onLoad: () => void = () => {}): Desk 
   }
   coffee.geometry.computeVertexNormals();
   coffee.rotation.y = 0.5;
-  coffee.position.set(94, 2.25, 60);
+  coffee.position.set(-49, 2.25, 10);
 
-  // A calibration cube, the first thing every new printer prints, on the mat's edge.
+  // A calibration cube, the first thing every new printer prints, beside the drawing's right corner.
   const printedTeal = material({ color: 0x2aa898, roughness: 0.42, bumpMap: grooves, bumpScale: 0.8 });
   const cube = new THREE.Mesh(new RoundedBoxGeometry(2, 2, 2, 2, 0.1), printedTeal);
   cube.scale.setScalar(S);
   cube.rotation.y = 0.5;
-  cube.position.set(66, 0.3 + S, -40);
+  cube.position.set(79, 0.3 + S, -27.8);
 
-  void loadScans(object, onLoad);
-  const extrasOnDesk = [knife, spool, violetSpool, yellowSpool, strandMesh, scraps, caliper, note, coffee, cube];
+  // A steel paper clip on the wood at the top left.
+  const clipPath: THREE.Vector3[] = [];
+  const line = (x0: number, z0: number, x1: number, z1: number) => {
+    for (let i = 0; i < 8; i++) clipPath.push(new THREE.Vector3(x0 + ((x1 - x0) * i) / 8, 0, z0 + ((z1 - z0) * i) / 8));
+  };
+  const arc = (cx: number, cz: number, r: number, from: number, to: number) => {
+    for (let i = 0; i < 12; i++) {
+      const a = from + ((to - from) * i) / 12;
+      clipPath.push(new THREE.Vector3(cx + Math.cos(a) * r, 0, cz + Math.sin(a) * r));
+    }
+  };
+  // The wire's three straight runs, joined by its three bends.
+  line(3, -0.25, 9, -0.25);
+  arc(9, 0.3, 0.55, -Math.PI / 2, Math.PI / 2);
+  line(9, 0.85, 1, 0.85);
+  arc(1, -0.05, 0.9, Math.PI / 2, (Math.PI * 3) / 2);
+  line(1, -0.95, 10.2, -0.95);
+  arc(10.2, 0.3, 1.25, -Math.PI / 2, Math.PI / 2);
+  line(10.2, 1.55, 2.6, 1.55);
+  clipPath.push(new THREE.Vector3(2.6, 0, 1.55));
+  const clip = new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(clipPath), 240, 0.08, 8, false),
+    material({ color: 0xd6dadf, roughness: 0.22, metalness: 1 }),
+  );
+  clip.scale.setScalar(1.9);
+  clip.rotation.y = -0.95;
+  clip.position.set(-76, 0.16, -64);
+
+  // Everything on the desk leans away from the pointer and drops in at the start.
+  const props = createDeskProps();
+  const size = new THREE.Vector3();
+  const addProp = (o: THREE.Object3D) => {
+    o.updateMatrixWorld(true);
+    new THREE.Box3().setFromObject(o).getSize(size);
+    props.add(o, Math.max(size.x, size.z) / 2);
+  };
+  void loadScans(object, onLoad, addProp);
+  const extrasOnDesk = [knife, clip, spool, violetSpool, yellowSpool, strandMesh, scraps, caliper, note, coffee, cube];
   for (const o of extrasOnDesk) {
     o.traverse((m) => {
       if ((m as THREE.Mesh).isMesh) m.castShadow = m.receiveShadow = true;
@@ -613,6 +661,7 @@ export function createDesk(floorY: number, onLoad: () => void = () => {}): Desk 
     { kind: "ruler", object: ruler },
     { kind: "knife", object: knife },
   ];
+  for (const o of [pencil, ruler, knife, clip, spool, violetSpool, yellowSpool, caliper, note, coffee, cube, ...scraps.children]) addProp(o);
   const rest = new Map(items.map((i) => [i, i.object.position.y]));
   const lift = new Map(items.map((i) => [i, 0]));
   let hovered: DeskItem | null = null;
@@ -630,7 +679,7 @@ export function createDesk(floorY: number, onLoad: () => void = () => {}): Desk 
     return { x: (tipWorld.x + MAT_W / 2) * PX, y: (tipWorld.z + MAT_D / 2) * PX };
   }
 
-  const materials = [grip, ...extras, matMaterial, deskMaterial, yellow, woodMaterial, graphite, ferruleMaterial, eraserMaterial, steel, rulerTop];
+  const materials = [grip, ...extras, matMaterial, deskMaterial, pencilBody, woodMaterial, graphite, ferruleMaterial, eraserMaterial, steel, rulerTop];
   let opaque = true;
 
   return {
@@ -641,12 +690,14 @@ export function createDesk(floorY: number, onLoad: () => void = () => {}): Desk 
     },
     setHeld(item) {
       held = item;
+      props.hold(item?.object ?? null);
       lastTip = item?.kind === "pencil" ? tipOnMat() : null;
     },
     moveTo(item, point) {
       object.worldToLocal(local.copy(point));
       item.object.position.x = local.x;
       item.object.position.z = local.z;
+      props.placed(item.object);
       if (item !== held || item.kind !== "pencil" || !lastTip) return;
       // A soft teal pencil line on the mat, from the last tip position to this one.
       const now = tipOnMat();
@@ -664,8 +715,15 @@ export function createDesk(floorY: number, onLoad: () => void = () => {}): Desk 
     topY() {
       return object.position.y + 0.3;
     },
+    setPointer(point) {
+      props.setPointer(point ? object.worldToLocal(local.copy(point)) : null, performance.now());
+    },
+    startEntrance(delay) {
+      props.startEntrance(delay);
+    },
     update(dt) {
       let moving = false;
+      props.begin();
       for (const item of items) {
         const target = item === held ? 2.4 : item === hovered ? 0.9 : 0;
         const now = lift.get(item)!;
@@ -674,7 +732,10 @@ export function createDesk(floorY: number, onLoad: () => void = () => {}): Desk 
         item.object.position.y = rest.get(item)! + next;
         moving ||= next !== target;
       }
-      return moving;
+      const propsMoving = props.end(dt);
+      // The loose end of filament comes with its spool.
+      strandMesh.visible = spool.visible;
+      return propsMoving || moving;
     },
     setAmount(amount) {
       object.visible = amount > 0.001;
@@ -699,8 +760,8 @@ export function createDesk(floorY: number, onLoad: () => void = () => {}): Desk 
       matTexture.dispose();
       grooves.dispose();
       lcdTexture.dispose();
-      Object.values(surfaces).forEach((t) => t.dispose());
       rulerTexture.dispose();
+      Object.values(surfaces).forEach((t) => t.dispose());
     },
   };
 }

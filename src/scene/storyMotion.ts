@@ -53,8 +53,8 @@ export function nozzlePath(t: number): { x: number; y: number; z: number; layer:
 /**
  * The mug takes over, r = 0..1: the print head lifts away, the mug rises off
  * the bed towards the camera turning once, and the giant line glows behind it.
- * Once it has stopped turning, a hand rises under it (reach), takes it on
- * its palm (grip), and lets go again before the scene ends.
+ * Once it has stopped turning, a hand rises behind it (reach), takes hold of
+ * it (grip), and lets go again before the scene ends.
  */
 export function revealMotion(r: number): { lift: number; rise: number; turn: number; type: number; reach: number; grip: number } {
   return {

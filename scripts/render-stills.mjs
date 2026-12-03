@@ -24,7 +24,7 @@ const MOMENTS = [
   at("meet", 0.5),
   at("explode", 0.86),
   at("print", 0.585),
-  at("reveal", 0.71),
+  at("reveal", 0.8),
   at("heat", 0.5),
   at("plan", 0.8),
   at("layers", 0.55),

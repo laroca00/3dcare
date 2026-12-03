@@ -175,6 +175,8 @@ export function HomeStory({ lang, t }: { lang: Locale; t: Dictionary["home"] }) 
   const [ready, setReady] = useState(false);
   const loaderRef = useRef<HTMLDivElement>(null);
   const loaderCountRef = useRef<HTMLSpanElement>(null);
+  const heroWordRef = useRef<HTMLParagraphElement>(null);
+  const heroTitleRef = useRef<HTMLHeadingElement>(null);
   const [still, setStill] = useState(false);
   // The part whose information card is open.
   const [selected, setSelected] = useState<PartId | null>(null);
@@ -212,9 +214,55 @@ export function HomeStory({ lang, t }: { lang: Locale; t: Dictionary["home"] }) 
     let stripWidth = 0;
     const onResize = () => {
       stripWidth = 0;
+      measureWord();
       measure();
     };
+
+    // As the visitor starts to scroll, the giant wordmark glides up and
+    // shrinks into the logo's name at the top left, and hands over to it.
+    // Wide screens with the live story only; elsewhere it stays put.
+    const heroWord = heroWordRef.current;
+    const heroTitle = heroTitleRef.current;
+    const brandName = document.querySelector<HTMLElement>(".site-nav__name");
+    const wideScreen = matchMedia("(min-width: 900px)");
+    // The wordmark's own place and size, measured without the glide.
+    let word: { left: number; center: number; size: number; target: number } | null = null;
+    function measureWord() {
+      if (!heroWord || !brandName) return;
+      heroWord.style.transform = "";
+      const rect = heroWord.getBoundingClientRect();
+      word = {
+        left: rect.left,
+        // In the page, so it holds whatever the scroll.
+        center: rect.top + window.scrollY + rect.height / 2,
+        size: parseFloat(getComputedStyle(heroWord).fontSize),
+        target: parseFloat(getComputedStyle(brandName).fontSize),
+      };
+    }
+    function glideWord() {
+      if (!heroWord || !brandName || !word) return;
+      if (!live || fixed !== null || !wideScreen.matches) {
+        heroWord.style.transform = heroWord.style.opacity = "";
+        if (heroTitle) heroTitle.style.opacity = "";
+        document.documentElement.style.removeProperty("--brand-name");
+        return;
+      }
+      const k = smoothstep(window.scrollY / (window.innerHeight * 0.55));
+      const to = brandName.getBoundingClientRect();
+      const scale = 1 + (word.target / word.size - 1) * k;
+      // Where it would be now if it scrolled with the page, and where the glide puts it.
+      const scrolled = word.center - window.scrollY;
+      const center = word.center + (to.top + to.height / 2 - word.center) * k;
+      heroWord.style.transform = `translate(${(to.left - word.left) * k}px, ${center - scrolled}px) scale(${scale})`;
+      // Near the end it hands over to the logo's own name.
+      const handover = smoothstep((k - 0.85) / 0.15);
+      heroWord.style.opacity = String(1 - handover);
+      document.documentElement.style.setProperty("--brand-name", String(handover));
+      // The small line above it goes first.
+      if (heroTitle) heroTitle.style.opacity = String(1 - smoothstep(k / 0.35));
+    }
     function measure() {
+      glideWord();
       if (fixed === null) {
         const rect = section.getBoundingClientRect();
         const scrollable = rect.height - window.innerHeight;
@@ -329,7 +377,14 @@ export function HomeStory({ lang, t }: { lang: Locale; t: Dictionary["home"] }) 
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const live = !reducedMotion && canRenderWebGL();
 
+    measureWord();
     measure();
+    // The wordmark's size changes once the web font arrives.
+    void document.fonts.ready.then(() => {
+      if (cancelled) return;
+      measureWord();
+      measure();
+    });
     window.addEventListener("scroll", measure, { passive: true });
     // The mouse wheel glides through the live story.
     const stopWheel = live && fixed === null ? smoothWheel() : () => {};
@@ -367,7 +422,7 @@ export function HomeStory({ lang, t }: { lang: Locale; t: Dictionary["home"] }) 
         packageLabel: t.story.packageLabel,
         paperTitle: t.story.paperTitle,
         onProgress: (done) => setLoad(0.2 + done * 0.75),
-        handUrl: `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/3d/first-person-hands.glb`,
+        hand: true,
         isVisible: () => visible,
         frozen: fixed !== null,
         onGrabbable(target) {
@@ -487,6 +542,7 @@ export function HomeStory({ lang, t }: { lang: Locale; t: Dictionary["home"] }) 
       INTENT.forEach((type) => window.removeEventListener(type, load));
       window.removeEventListener("scroll", measure);
       window.removeEventListener("resize", onResize);
+      document.documentElement.style.removeProperty("--brand-name");
       stopWheel();
       io.disconnect();
       document.documentElement.removeAttribute("data-stage");
@@ -854,13 +910,15 @@ export function HomeStory({ lang, t }: { lang: Locale; t: Dictionary["home"] }) 
       <div className="story__beats container">
         <div className="story__beat story__beat--intro" data-beat style={{ minHeight: `${SCENE_SVH[0][1]}svh` }}>
           {/* The opening screen: a small line over a giant wordmark at the top
-              left, the lead to the right of the desk, and a frosted card at the
-              bottom left with the way in. */}
+              left, the lead to the right of the drawing, a frosted card at the
+              bottom left, and a tab on the right edge with the way in. */}
           <div className="story__hero">
             {/* The line sits over the giant wordmark, ending where the wordmark ends. */}
             <div className="story__hero-brand">
-              <h1 id="story-title" className="story__hero-title">{t.title}</h1>
-              <p className="story__hero-word" aria-hidden="true">
+              <h1 id="story-title" className="story__hero-title" ref={heroTitleRef}>
+                {t.title}
+              </h1>
+              <p className="story__hero-word" aria-hidden="true" ref={heroWordRef}>
                 3D CARE
               </p>
             </div>
@@ -868,15 +926,11 @@ export function HomeStory({ lang, t }: { lang: Locale; t: Dictionary["home"] }) 
             <div className="story__hero-card">
               <p className="story__hero-kicker">{t.heroCard.kicker}</p>
               <p className="story__hero-note">{t.heroCard.text}</p>
-              <p className="actions">
-                <Link href={`/${lang}/models/`} className="btn btn--primary">
-                  {t.browse}
-                </Link>
-                <Link href={`/${lang}/training/`} className="btn btn--secondary">
-                  {t.training}
-                </Link>
-              </p>
             </div>
+            {/* A tab on the right edge, under the menu, with the way to the models. */}
+            <Link href={`/${lang}/models/`} className="story__hero-tab">
+              <span>{t.heroCard.tab}</span>
+            </Link>
           </div>
           {first.text && <p>{first.text}</p>}
           {stillFrame(0)}

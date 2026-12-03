@@ -18,7 +18,7 @@ export function Gallery({ lang, t }: { lang: Locale; t: Dictionary["home"] }) {
       <p className="gallery__header" aria-hidden="true">
         <span>{t.galleryHeader.left}</span>
         <span>
-          [ {gallery.length} ] {t.galleryHeader.scenes}
+          {gallery.length} {t.galleryHeader.scenes}
         </span>
         <span>{t.galleryHeader.right}</span>
       </p>
@@ -27,7 +27,8 @@ export function Gallery({ lang, t }: { lang: Locale; t: Dictionary["home"] }) {
           <li key={item.image.src} className="gallery__row">
             <div className="gallery__text">
               <p className="gallery__topic">
-                [ {String(i + 1).padStart(2, "0")} ] {item.topic[lang]}
+                <span className="gallery__num">{String(i + 1).padStart(2, "0")}</span>
+                {item.topic[lang]}
               </p>
               <h3>{item.caption[lang]}</h3>
               <p>{item.text[lang]}</p>

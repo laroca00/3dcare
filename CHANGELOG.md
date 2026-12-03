@@ -5,6 +5,17 @@ Fikirler Derneği) under WP5, Activity 5.1 (Dissemination of Project Results
 and Stakeholder Outreach). Every change is also recorded in the commit history
 of this repository: https://github.com/laroca00/3dcare/commits/main
 
+## 2026-12-02
+
+### A light-skinned hand that carries the mug on its palm
+- The hand that holds the freshly printed mug is life-sized again and rises
+  from below with the mug standing flat on its palm, as a waiter carries a
+  tray.
+- Its skin is a light tone instead of a deep one, so the hand reads in the
+  room's low light.
+- Its fingers still lift off the mug as the pointer comes near them.
+- The still frames show the new hand.
+
 ## 2026-11-28
 
 ### A hand that holds the mug up, in a scene of its own

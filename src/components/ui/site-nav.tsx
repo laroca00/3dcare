@@ -35,7 +35,7 @@ export function SiteNav({ lang, items, t }: { lang: Locale; items: Item[]; t: Di
     <div className="site-nav">
       <Link href={`/${lang}/`} className="site-nav__brand" aria-current={isHome ? "page" : undefined}>
         <LogoMark className="site-nav__mark" />
-        3D Care
+        <span className="site-nav__name">3D Care</span>
         <span className="visually-hidden">{t.home}</span>
       </Link>
       <nav aria-label={t.menu} className="site-nav__links">

@@ -229,30 +229,29 @@ export function createStudio(
     floorParent.add(reflector);
   }
 
-  // Wooden table for the morning: grain painted on a canvas.
-  const woodCanvas = document.createElement("canvas");
-  woodCanvas.width = 512;
-  woodCanvas.height = 256;
-  const wood = woodCanvas.getContext("2d")!;
-  wood.fillStyle = "#b68859";
-  wood.fillRect(0, 0, 512, 256);
-  let seed = 3;
-  const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 160; i++) {
-    const y = random() * 256;
-    wood.strokeStyle = `rgba(${random() < 0.5 ? "92,58,30" : "214,170,120"}, ${0.12 + random() * 0.18})`;
-    wood.lineWidth = 0.6 + random() * 2.2;
-    wood.beginPath();
-    wood.moveTo(0, y);
-    for (let x = 0; x <= 512; x += 32) wood.lineTo(x, y + Math.sin(x * 0.012 + i) * 4 + (random() - 0.5) * 2);
-    wood.stroke();
-  }
-  const woodTexture = new THREE.CanvasTexture(woodCanvas);
-  woodTexture.colorSpace = THREE.SRGBColorSpace;
-  woodTexture.wrapS = woodTexture.wrapT = THREE.RepeatWrapping;
-  woodTexture.repeat.set(2, 1);
+  // Wooden table for the morning: the desk's photographed oak veneer, one
+  // tile about every 1.2 m across the 2.6 by 1.5 m top.
+  const oakLoader = new THREE.TextureLoader();
+  const oak = (name: string, colour: boolean) => {
+    const texture = oakLoader.load(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/textures/${name}.webp`);
+    if (colour) texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(260 / 120, 150 / 120);
+    texture.anisotropy = 8;
+    return texture;
+  };
   const tableGeometry = new THREE.BoxGeometry(260, 3, 150);
-  const tableMaterial = new THREE.MeshStandardMaterial({ map: woodTexture, roughness: 0.55, metalness: 0, transparent: true, opacity: 0 });
+  const tableMaterial = new THREE.MeshStandardMaterial({
+    map: oak("oak_color", true),
+    color: 0xd9a77a,
+    normalMap: oak("oak_normal", false),
+    normalScale: new THREE.Vector2(0.6, 0.6),
+    roughnessMap: oak("oak_rough", false),
+    roughness: 0.8,
+    metalness: 0,
+    transparent: true,
+    opacity: 0,
+  });
   const table = new THREE.Mesh(tableGeometry, tableMaterial);
   table.position.set(24, floorY - 1.52, 8);
   table.receiveShadow = true;
@@ -455,7 +454,7 @@ export function createStudio(
         reflector.geometry.dispose();
         reflector.dispose();
       }
-      woodTexture.dispose();
+      for (const texture of [tableMaterial.map, tableMaterial.normalMap, tableMaterial.roughnessMap]) texture?.dispose();
       tableGeometry.dispose();
       tableMaterial.dispose();
       windowTexture.dispose();

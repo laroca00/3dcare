@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     // Hidden folders and design drafts are not part of the site.
     ".*/**",
     "design/**",
+    // The hand kit, built and minified elsewhere.
+    "src/scene/handKit/hand.js",
   ]),
 ]);
 

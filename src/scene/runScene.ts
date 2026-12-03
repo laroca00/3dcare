@@ -13,11 +13,13 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import type { Pass } from "three/addons/postprocessing/Pass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
 import { centerAmount, explodeAmount, setExplode, spinTurn } from "./explode";
 import type { MugShapeId } from "./mugShapes";
 import type { PartId } from "./parts";
 import { TYPE_LAYER, createGiantType } from "./giantType";
-import { createMugGlow } from "./mugGlow";
+import { EdgeGlowShader, createEdgeGlow } from "./edgeGlow";
+import { createSecondOrder } from "./secondOrder";
 import { BOX, createPackageBox } from "./box";
 import { packageMotion } from "./packageMotion";
 import { type Hand, loadHand } from "./hand";
@@ -75,8 +77,8 @@ export interface SceneOptions {
   onMug?: (frame: MugFrame | null) => void;
   /** Called as the scene is set up, with how far along it is (0..1). */
   onProgress?: (done: number) => void;
-  /** Where the hand that reaches for the mug is loaded from. */
-  handUrl?: string;
+  /** Whether a hand reaches for the mug and holds it up. */
+  hand?: boolean;
 }
 
 /**
@@ -124,7 +126,7 @@ const LENS: Record<Theme, { vignette: number; grain: number; grade: number }> = 
 
 const LensShader = {
   name: "LensShader",
-  uniforms: { tDiffuse: { value: null }, vignette: { value: 0.3 }, grain: { value: 0.03 }, grade: { value: 1 }, time: { value: 0 }, tilt: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, vignette: { value: 0.3 }, grain: { value: 0.03 }, grade: { value: 1 }, time: { value: 0 }, tilt: { value: 0 }, filmic: { value: 0 } },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
     void main() {
@@ -138,6 +140,7 @@ const LensShader = {
     uniform float grade;
     uniform float time;
     uniform float tilt;
+    uniform float filmic;
     varying vec2 vUv;
     float random(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
@@ -169,6 +172,8 @@ const LensShader = {
       vec3 g = mix(c, c * c * (3.0 - 2.0 * c), 0.28);
       g += vec3(-0.012, 0.006, 0.016) * (1.0 - l) * (1.0 - l) + vec3(0.022, 0.01, -0.014) * l * l;
       g = mix(vec3(dot(g, vec3(0.2126, 0.7152, 0.0722))), g, 1.0 + 0.12 * l * (1.0 - l) * 4.0);
+      // AgX's filmic curve keeps highlights soft but mutes colour; win the colour back.
+      g = mix(vec3(dot(g, vec3(0.2126, 0.7152, 0.0722))), g, 1.0 + 0.4 * filmic);
       color.rgb = mix(color.rgb, g, grade);
       color.rgb *= 1.0 - vignette * edge;
       color.rgb += (random(vUv * 1000.0 + time) - 0.5) * grain;
@@ -203,7 +208,7 @@ const REVEAL_FORWARD = 22;
 /** How far the printer slides back into the dark behind it, and aside, out of the giant line's way. */
 const REVEAL_SLIDE = 80;
 const REVEAL_ASIDE = 105;
-/** While the hand holds the mug up: how far the camera rises, and how far above the mug's middle it aims (cm), so the mug stands a little below the middle of the picture with the hand under it... */
+/** While the hand holds the mug up: how far the camera rises, and how far above the mug's middle it aims (cm), so the mug stands a little below the middle of the picture with the hand behind it... */
 const HELD_RISE = 4;
 const HELD_AIM_WIDE = 1;
 /** (Narrow screens set the line on two rows, so the mug stands lower.) */
@@ -211,7 +216,7 @@ const HELD_AIM_NARROW = 5.5;
 /** ...and how far the giant line rises above the mug, so it reads as the scene's title over them. */
 const HELD_TYPE_LIFT_WIDE = 8;
 const HELD_TYPE_LIFT_NARROW = 13;
-/** ...and how much further back it stands, so the mug, the hand and the forearm all fit. */
+/** ...and how much further back it stands, so the mug and the hand all fit. */
 const HELD_BACK = 0.22;
 /** How far the camera is from the mug then; narrow screens need more room for the handles. */
 const REVEAL_DISTANCE_WIDE = 54;
@@ -229,7 +234,7 @@ const MACRO_SIDE = -2.4;
 /** Real layer height (cm), for the close-up's scale. */
 const REAL_LAYER = 0.03;
 /** At the very top the camera looks down on the desk from here (relative to where it aims). */
-const DESK_WIDE = new THREE.Vector3(0, 240, 44);
+const DESK_WIDE = new THREE.Vector3(0, 212, 39);
 const DESK_NARROW = new THREE.Vector3(0, 330, 46);
 /** The mat lies a little turned, as if put down by hand. */
 const DESK_TURN = 0.13;
@@ -252,7 +257,8 @@ export async function startScene(canvas: HTMLCanvasElement, opts: SceneOptions):
   // Reading back each shader's error log makes the browser wait for it to
   // finish compiling; that check is for development only.
   renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
-  // Neutral tone mapping leaves the site colours (background, teal) as they are.
+  // Neutral tone mapping leaves the site colours (background, teal) as they
+  // are; the opening desk switches to a filmic curve (see the frame).
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.shadowMap.enabled = opts.quality > 0;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -287,19 +293,21 @@ export async function startScene(canvas: HTMLCanvasElement, opts: SceneOptions):
   const besideMug = [...mugBranch].filter((o) => o !== job.object).flatMap((o) => o.children.filter((c) => !mugBranch.has(c)));
   const hiddenForPackage: THREE.Object3D[] = [];
   // Loads alongside the rest of the set-up.
-  const handLoading = opts.handUrl ? loadHand(opts.handUrl).catch(() => null) : Promise.resolve(null);
+  const handLoading = opts.hand ? loadHand().catch(() => null) : Promise.resolve(null);
   let hand: Hand | null = null;
   await yieldToMain();
   const steam = createSteam(opts.theme);
   // The closing: the project's other nine tools, sketched beside the mug.
   const lineup = createLineup(opts.theme);
   stage.add(lineup.object);
-  // The opening desk under the drawing: a cutting mat, a pencil and a ruler.
+  // The opening desk under the drawing: a cutting mat, its tools and decorations.
   await yieldToMain();
   // Textures can arrive (from the cache) before the scene's handle exists;
   // until then a new frame is asked for once the handle is ready.
   let requestFrame = () => {};
   const desk = createDesk(PRINTER_Y, () => requestFrame());
+  // The things on the desk wait, hidden, to drop in as the opening starts; frozen frames show them in place.
+  if (!opts.frozen) desk.startEntrance(Infinity);
   // The sheet of paper the printer is sketched on: it lies behind the
   // printer's base, under the front elevation of the printer lying on its back.
   const paper = createPaper(opts.paperTitle ?? "");
@@ -309,10 +317,13 @@ export async function startScene(canvas: HTMLCanvasElement, opts: SceneOptions):
   stage.add(desk.object);
   const giantType = await createGiantType(opts.giantType, opts.theme);
   opts.onProgress?.(0.65);
-  // The glow behind the mug while it is touched or held.
-  const mugGlow = createMugGlow(opts.theme);
-  scene.add(mugGlow.object);
+  // How much the screen's edges glow: while the mug is touched or held.
   let glowAmount = 0;
+  // Each finger of the hand that holds the mug lifts off it as the pointer comes near it, with a little spring.
+  const fingerSprings = [0, 1, 2, 3].map(() => createSecondOrder(0, 1.5, 0.5, 3));
+  const fingerLift = [0, 0, 0, 0];
+  const tipOnScreen = new THREE.Vector3();
+  let pointerSeen = false;
   // The open model package the mug goes into at the end of "design and print".
   await yieldToMain();
   const box = createPackageBox(opts.packageLabel ?? "");
@@ -380,6 +391,7 @@ export async function startScene(canvas: HTMLCanvasElement, opts: SceneOptions):
   }
   composer.addPass(bokeh);
   const glowPasses: Pass[] = [];
+  let bloomPass: UnrealBloomPass | null = null;
   if (opts.quality === 2) {
     // A stray invalid pixel would otherwise spread through the glow as black blocks.
     const finite = new ShaderPass(FiniteShader);
@@ -388,9 +400,19 @@ export async function startScene(canvas: HTMLCanvasElement, opts: SceneOptions):
     composer.addPass(finite);
     composer.addPass(bloom);
     glowPasses.push(finite, bloom);
+    bloomPass = bloom;
   }
   composer.addPass(new OutputPass());
+  // Without the multisampled target (below full quality), SMAA smooths the
+  // edges and the mat's fine lines instead.
+  const smaa = opts.quality < 2 ? new SMAAPass() : null;
+  if (smaa) composer.addPass(smaa);
   composer.addPass(lens);
+  // The screen's edges light up while the mug is held, over everything else.
+  const edgePass = new ShaderPass(EdgeGlowShader);
+  edgePass.enabled = false;
+  composer.addPass(edgePass);
+  const edgeGlow = createEdgeGlow(edgePass.uniforms as unknown as (typeof EdgeGlowShader)["uniforms"]);
   function applyLens(theme: Theme) {
     lens.uniforms.vignette.value = LENS[theme].vignette;
     lens.uniforms.grain.value = LENS[theme].grain;
@@ -420,6 +442,7 @@ export async function startScene(canvas: HTMLCanvasElement, opts: SceneOptions):
     viewH = h;
     renderer.setSize(w, h, false);
     composer.setSize(w, h);
+    edgeGlow.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio(), renderer.getPixelRatio());
     drawing.setResolution(w, h);
     job.setResolution(w, h);
     lineup.setResolution(w, h);
@@ -460,6 +483,7 @@ export async function startScene(canvas: HTMLCanvasElement, opts: SceneOptions):
     if (e.pointerType !== "mouse") return;
     parallax.toX = (e.clientX / window.innerWidth) * 2 - 1;
     parallax.toY = -((e.clientY / window.innerHeight) * 2 - 1);
+    pointerSeen = true;
     handle.invalidate();
   }
   window.addEventListener("pointermove", onWindowPointerMove, { passive: true });
@@ -547,7 +571,7 @@ export async function startScene(canvas: HTMLCanvasElement, opts: SceneOptions):
     mugMiddle.copy(mug).y += (LAYERS * LAYER_HEIGHT) / 2;
     revealView.copy(mugMiddle).addScaledVector(revealDir, (wide ? REVEAL_DISTANCE_WIDE : REVEAL_DISTANCE_NARROW) * (1 + HELD_BACK * held)).y += 3;
     // While the hand holds the mug up, the camera stands a little higher and
-    // further back, so the hand and the forearm show under it.
+    // further back, so the hand shows with it.
     revealView.y += HELD_RISE * held;
     camera.position.lerp(revealView, hero);
     lookAt.copy(home).lerp(mugMiddle, hero);
@@ -754,7 +778,7 @@ export async function startScene(canvas: HTMLCanvasElement, opts: SceneOptions):
     opts.onTouchMug?.(touchingMug || handHolding);
   }
 
-  // At the top the pencil and the ruler on the desk can be picked up and
+  // At the top the pencil, the ruler and the knife on the desk can be picked up and
   // moved: they lift a little under the pointer and more while held, and the
   // pencil draws on the mat as it goes.
   let deskActive = false;
@@ -862,9 +886,18 @@ export async function startScene(canvas: HTMLCanvasElement, opts: SceneOptions):
   }
   function onPointerLeave() {
     if (!deskHeld) setDeskHover(null);
+    desk.setPointer(null);
     setTouchingMug(false);
     if (!drag.spin) setHovered(null);
   }
+  // Wherever the mouse is over the page (the opening's words too), the things
+  // on the desk near it lean away and spring back.
+  function onDeskPointerMove(e: PointerEvent) {
+    if (e.pointerType !== "mouse" || !deskActive || deskHeld) return;
+    desk.setPointer(onDesk(e));
+    handle.invalidate();
+  }
+  window.addEventListener("pointermove", onDeskPointerMove, { passive: true });
   canvas.addEventListener("pointerdown", onPointerDown);
   canvas.addEventListener("pointermove", onPointerMove);
   canvas.addEventListener("pointerup", onPointerUp);
@@ -972,13 +1005,14 @@ export async function startScene(canvas: HTMLCanvasElement, opts: SceneOptions):
     printer.root.scale.set(1, 1, Math.max(lift, 0.015));
     drawing.setLift(lift);
     const growing = sketch < 1 && !opts.frozen;
-    // The pencil and the ruler can be picked up while the desk is in view.
+    // The pencil, the ruler and the knife can be picked up while the desk is in view.
     deskActive = draw < 0.25 && !opts.frozen;
     if (!deskActive && (deskHover || deskHeld)) {
       deskHeld = null;
       desk.setHeld(null);
       setDeskHover(null);
     }
+    if (!deskActive) desk.setPointer(null);
     const deskMoving = desk.update(dt);
     const solid = smoothstep((draw - 0.55) / 0.45);
     // The pencil draws the whole sketch, quickly at first and slowing at the end.
@@ -1090,7 +1124,7 @@ export async function startScene(canvas: HTMLCanvasElement, opts: SceneOptions):
       const facing = Math.atan2(revealDir.x, revealDir.z) - Math.atan2(mugFront.x, mugFront.z) + Math.PI * 0.28 * smoothstep(looks.macro);
       job.object.rotation.y += Math.atan2(Math.sin(facing), Math.cos(facing)) * facingCamera;
     }
-    hand?.update(reveal.reach, reveal.grip);
+    hand?.update(reveal.reach, reveal.grip, opts.frozen ? 0 : dt);
     // While the hand holds the mug, the screen's edges light up as if the visitor touched it.
     setHandHolding(reveal.grip > 0.9 && !opts.frozen);
     job.setLooks(looks.thermal, looks.cool, looks.macro);
@@ -1134,8 +1168,27 @@ export async function startScene(canvas: HTMLCanvasElement, opts: SceneOptions):
     const glowTarget = (touchingMug || handHolding) && reveal.type > 0.3 ? 1 : 0;
     glowAmount += (glowTarget - glowAmount) * (1 - Math.exp(-5 * dt));
     if (Math.abs(glowTarget - glowAmount) < 0.003) glowAmount = glowTarget;
-    mugGlow.update(camera, mugMiddle, TYPE_BEHIND + 30, glowAmount, now / 1000);
-    const glowing = glowAmount > 0;
+    const scrollRoom = document.documentElement.scrollHeight;
+    const scrollMiddle = scrollRoom > 0 ? (window.scrollY + window.innerHeight / 2) / scrollRoom : 0.5;
+    edgePass.enabled = edgeGlow.update(opts.frozen ? 0 : glowAmount, dt, scrollMiddle);
+    // The glow on the brightest light grows with the edges.
+    if (bloomPass) bloomPass.strength = 0.4 + 0.4 * glowAmount;
+    // Each finger lifts off the mug as the mouse comes near its tip, on the screen.
+    let fingersMoving = false;
+    if (hand && reveal.reach > 0.001) {
+      const tips = hand.fingerTips();
+      for (let i = 0; i < 4; i++) {
+        tipOnScreen.copy(tips[i]).project(camera);
+        const d = Math.hypot((tipOnScreen.x - parallax.toX) * camera.aspect, tipOnScreen.y - parallax.toY) / 2;
+        const target = pointerSeen && handHolding ? Math.max(0, 1 - d / 0.12) : 0;
+        const value = fingerSprings[i].update(dt, target);
+        fingerLift[i] = Math.max(-0.3, Math.min(1.3, value)) * glowAmount;
+        fingersMoving ||= Math.abs(value - target) > 0.002;
+      }
+      hand.setFingers(fingerLift);
+    }
+    // While it shows, the hand sways and its fingers stir a little on their own.
+    const glowing = glowAmount > 0 || edgePass.enabled || fingersMoving || (!!hand && reveal.reach > 0.001 && !opts.frozen);
     // The light follows the story, from a cool blueprint to a warm morning.
     studio.setStory(p);
     // The morning comes as the mug lands on the table.
@@ -1148,11 +1201,20 @@ export async function startScene(canvas: HTMLCanvasElement, opts: SceneOptions):
     // The plant's leaves in the window sway while the scene breathes and lean with the pointer, like a breeze.
     if (openingSun > 0) studio.setLeaves(breath.clock * 1.6, parallax.x * 0.8);
     studio.setMorning(morning, morning > 0 ? mugWorld : deskTarget, Math.max(morning * (1 - smoothstep(outro / 0.25)), openingSun));
-    // The opening is shot like a miniature: sharp in the middle, softly blurred towards the edges.
-    lens.uniforms.tilt.value = (1 - smoothstep(draw / 0.35)) * (quality.level === 2 ? 1 : 0.6);
+    // The opening desk is sharp from edge to edge, like a photograph taken from above.
+    lens.uniforms.tilt.value = 0;
     if (ao) ao.enabled = draw < 0.35;
-    // Its corners fall off into warm shade.
-    lens.uniforms.vignette.value = LENS.dark.vignette + 0.22 * (1 - smoothstep(draw / 0.35));
+    // The desk is graded like a photograph: AgX's filmic curve, with a little
+    // more exposure and colour to make up for how it mutes them. It hands
+    // back to the neutral curve, which keeps the site's colours true, once
+    // the desk has mostly faded. (Only the composer's output pass tone maps,
+    // so the switch needs no shaders rebuilt; the plainest level stays neutral.)
+    const filmic = quality.level > 0 && deskAmount > 0.5;
+    renderer.toneMapping = filmic ? THREE.AgXToneMapping : THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = filmic ? 0.95 : 1;
+    lens.uniforms.filmic.value = filmic ? 1 : 0;
+    // Its corners fall off only a little, so the desk stays bright to the edges.
+    lens.uniforms.vignette.value = LENS.dark.vignette * smoothstep(draw / 0.35) + 0.12 * (1 - smoothstep(draw / 0.35));
     mugTop.copy(mugWorld).y += LAYERS * LAYER_HEIGHT;
     steam.update(mugTop, end.steam, now / 1000);
     const steaming = end.steam > 0 && (opts.isVisible?.() ?? true);
@@ -1213,7 +1275,6 @@ export async function startScene(canvas: HTMLCanvasElement, opts: SceneOptions):
       steam.setTheme(theme);
       lineup.setTheme(theme);
       giantType.setTheme(theme);
-      mugGlow.setTheme(theme);
       desk.setTheme(theme);
       applyLens(theme);
       handle.invalidate();
@@ -1248,7 +1309,11 @@ export async function startScene(canvas: HTMLCanvasElement, opts: SceneOptions):
       handle.invalidate();
     },
     startIntro() {
-      if (!introStart) introStart = performance.now() + INTRO_DELAY;
+      if (!introStart) {
+        introStart = performance.now() + INTRO_DELAY;
+        // The things on the desk drop in while the pencil starts to draw (frozen frames show them in place).
+        if (!opts.frozen) desk.startEntrance(INTRO_DELAY / 1000);
+      }
       handle.invalidate();
     },
     invalidate() {
@@ -1266,18 +1331,19 @@ export async function startScene(canvas: HTMLCanvasElement, opts: SceneOptions):
       canvas.removeEventListener("pointercancel", onPointerUp);
       canvas.removeEventListener("pointerleave", onPointerLeave);
       window.removeEventListener("pointermove", onWindowPointerMove);
+      window.removeEventListener("pointermove", onDeskPointerMove);
       printer.dispose();
       drawing.dispose();
       job.dispose();
       steam.dispose();
       lineup.dispose();
       giantType.dispose();
-      mugGlow.dispose();
       desk.dispose();
       paper.dispose();
       hand?.dispose();
       box.dispose();
       composer.dispose();
+      smaa?.dispose();
       bokeh.dispose();
       studio.dispose();
       renderer.dispose();
