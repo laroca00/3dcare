@@ -399,12 +399,7 @@ export function HomeStory({ lang, t }: { lang: Locale; t: Dictionary["home"] }) 
     io.observe(section);
 
 
-    const INTENT = ["scroll", "wheel", "pointermove", "pointerdown", "touchstart", "keydown"] as const;
-    let loading = false;
     const load = async () => {
-      if (loading) return;
-      loading = true;
-      INTENT.forEach((type) => window.removeEventListener(type, load));
       const { startScene } = await import("@/scene/runScene");
       if (cancelled) return;
       setLoad(0.2);
@@ -516,19 +511,12 @@ export function HomeStory({ lang, t }: { lang: Locale; t: Dictionary["home"] }) 
       );
     };
 
-    // On a capable computer the loading screen covers the page while the
-    // scene is set up, so the set-up starts at once and the opening plays.
-    // On phones and modest devices the page shows at once instead, and the
-    // scene's heavy set-up waits for the visitor's first scroll or touch, so
-    // the page stays responsive while it loads.
-    const capable = window.innerWidth >= 900 && (navigator.hardwareConcurrency || 4) > 4;
-    if (live && fixed === null && capable) {
+    // The loading screen covers the page while the scene is set up, on
+    // phones too, so the set-up starts at once and the opening plays.
+    if (live && fixed === null) {
       document.documentElement.dataset.loading = "1";
       setLoad(0.1);
       void load();
-    } else if (live && fixed === null) {
-      skipLoader();
-      INTENT.forEach((type) => window.addEventListener(type, load, { passive: true, once: true }));
     } else {
       if (live) void load();
       skipLoader();
@@ -539,7 +527,6 @@ export function HomeStory({ lang, t }: { lang: Locale; t: Dictionary["home"] }) 
       clearTimeout(loaderTimeout);
       cancelAnimationFrame(loadRaf);
       delete document.documentElement.dataset.loading;
-      INTENT.forEach((type) => window.removeEventListener(type, load));
       window.removeEventListener("scroll", measure);
       window.removeEventListener("resize", onResize);
       document.documentElement.style.removeProperty("--brand-name");
