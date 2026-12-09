@@ -54,7 +54,8 @@ export default function MobileMenu({
                 </Link>
               </li>
             ))}
-            <li onClick={close}>{language}</li>
+            {/* Choosing a language closes the sheet; opening the list does not. */}
+            <li onClick={(event) => (event.target as Element).closest("a") && close()}>{language}</li>
           </ul>
         </nav>
       </SheetContent>

@@ -5,7 +5,7 @@ import { FontFaces } from "./FontFaces";
 import "./globals.css";
 
 // Shown for any address that does not exist. The language is unknown here,
-// so the page speaks both.
+// so the page speaks all three.
 export const metadata: Metadata = {
   title: "Page not found | 3D Care",
 };
@@ -41,6 +41,15 @@ export default function GlobalNotFound() {
             <p className="actions">
               <Link href="/tr/" className="btn btn--secondary">
                 Ana sayfaya git
+              </Link>
+            </p>
+          </section>
+          <section lang="sr">
+            <h1>Stranica nije pronađena</h1>
+            <p className="lead">Stranica koju tražite ne postoji ili je premeštena.</p>
+            <p className="actions">
+              <Link href="/sr/" className="btn btn--secondary">
+                Idi na početnu stranicu
               </Link>
             </p>
           </section>

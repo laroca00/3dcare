@@ -4,7 +4,7 @@
   Regenerate after changing the text or design, from the repository root:
     msedge --headless --hide-scrollbars --window-size=1200,630 \
       --screenshot=public/og/og-en.png "file:///<repo>/design/og/share-card.html?lang=en"
-  and the same with lang=tr.
+  and the same with lang=tr and lang=sr.
 -->
 <html>
 <head>
@@ -84,6 +84,12 @@
         title: "Herkesin basabileceği yardımcı araçlar",
         lead: "Engelli yetişkinler için gerçek bakım ortamlarında test edilen açık 3D modeller ve eğitimciler ile bakım personeli için eğitim.",
         emblem: "../../src/assets/eu/co-funded-tr-neg.png",
+      },
+      sr: {
+        title: "Pomagala koja svako može da odštampa",
+        lead: "Otvoreni 3D modeli za odrasle osobe sa invaliditetom, testirani u stvarnim ustanovama za negu, uz obuku za edukatore i negovatelje.",
+        // No Serbian emblem file yet.
+        emblem: "../../src/assets/eu/co-funded-en-neg.png",
       },
     }[new URLSearchParams(location.search).get("lang") || "en"];
     document.documentElement.lang = new URLSearchParams(location.search).get("lang") || "en";

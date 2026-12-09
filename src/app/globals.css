@@ -315,6 +315,7 @@ main:focus {
 }
 
 .site-nav__links a,
+.site-nav__lang,
 .site-nav__menu {
   display: block;
   padding: 8px 0 5px;
@@ -336,9 +337,33 @@ main:focus {
 /* The current page, and the link under the pointer, get a dotted underline. */
 .site-nav__links a:hover,
 .site-nav__links a[aria-current],
+.site-nav__lang:hover,
+.site-nav__lang[aria-expanded="true"],
 .site-nav__menu:hover {
   background-size: 100% 1.5px;
   color: inherit;
+}
+
+/* The language list drops down under its button, at the menu's right edge. */
+.lang-menu {
+  position: relative;
+}
+
+.site-nav__links .site-nav__lang-list {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 140px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: rgb(19 20 19 / 0.96);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+}
+
+.site-nav__links .site-nav__lang-list[hidden] {
+  display: none;
 }
 
 @media (min-width: 1024px) {

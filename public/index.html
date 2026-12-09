@@ -7,12 +7,13 @@
 <meta http-equiv="refresh" content="0; url=en/">
 <link rel="canonical" href="en/">
 <script>
-  // Send Turkish-language browsers to the Turkish site; everyone else to English.
-  var lang = (navigator.language || "").toLowerCase().indexOf("tr") === 0 ? "tr" : "en";
+  // Send Turkish- and Serbian-language browsers to their own site; everyone else to English.
+  var browser = (navigator.language || "").toLowerCase().slice(0, 2);
+  var lang = browser === "tr" || browser === "sr" ? browser : "en";
   location.replace(lang + "/");
 </script>
 </head>
 <body>
-<p><a href="en/">3D Care in English</a> · <a href="tr/">3D Care Türkçe</a></p>
+<p><a href="en/">3D Care in English</a> · <a href="tr/">3D Care Türkçe</a> · <a href="sr/">3D Care na srpskom</a></p>
 </body>
 </html>

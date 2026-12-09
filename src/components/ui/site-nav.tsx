@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { Dictionary, Locale } from "@/i18n/config";
 import { LogoMark } from "../Logo";
+import { LanguageMenu } from "./language-menu";
 
 // The mobile menu (Radix dialog) loads only when it is first opened, so its
 // code stays out of every page load.
@@ -22,8 +23,6 @@ const sheetLinkClass =
  */
 export function SiteNav({ lang, items, t }: { lang: Locale; items: Item[]; t: Dictionary["nav"] }) {
   const pathname = usePathname();
-  const other: Locale = lang === "en" ? "tr" : "en";
-  const switchHref = pathname.replace(new RegExp(`^/${lang}(?=/|$)`), `/${other}`);
   const isActive = (href: string) => `${pathname.replace(/\/$/, "")}/`.startsWith(href);
   const isHome = pathname.replace(/\/$/, "") === `/${lang}`;
 
@@ -48,9 +47,7 @@ export function SiteNav({ lang, items, t }: { lang: Locale; items: Item[]; t: Di
             </li>
           ))}
           <li>
-            <Link href={switchHref} hrefLang={other} lang={other}>
-              {t.language}
-            </Link>
+            <LanguageMenu lang={lang} label={t.language} buttonClass="site-nav__lang" listClass="site-nav__lang-list" />
           </li>
         </ul>
       </nav>
@@ -79,9 +76,13 @@ export function SiteNav({ lang, items, t }: { lang: Locale; items: Item[]; t: Di
             }}
             items={items.map((item) => ({ ...item, active: isActive(item.href) }))}
             language={
-              <Link href={switchHref} hrefLang={other} lang={other} className={`${sheetLinkClass} font-semibold text-foreground`}>
-                {t.language}
-              </Link>
+              <LanguageMenu
+                lang={lang}
+                label={t.language}
+                buttonClass={`${sheetLinkClass} w-full cursor-pointer border-0 bg-transparent text-left font-semibold text-foreground`}
+                listClass="m-0 flex list-none flex-col gap-1 py-0 pr-0 pl-4"
+                linkClass={sheetLinkClass}
+              />
             }
             linkClass={sheetLinkClass}
             menuLabel={t.menu}

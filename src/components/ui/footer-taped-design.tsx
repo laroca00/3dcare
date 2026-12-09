@@ -5,13 +5,15 @@ import { cn } from "@/lib/utils";
 import emblemEn from "@/assets/eu/co-funded-en-neg.png";
 import emblemTr from "@/assets/eu/co-funded-tr-neg.png";
 import { LogoMark } from "../Logo";
+import { LanguageLinks } from "./language-links";
 
 const REPO_URL = "https://github.com/laroca00/3dcare";
 const HAND_URL = "https://sketchfab.com/3d-models/first-person-hands-rigged-547a45535f0c4fe787948f7a7a6a88db";
 
 // Official "Co-funded by the European Union" emblems (negative version for dark
 // backgrounds) from the European Commission download centre.
-const emblems = { en: emblemEn, tr: emblemTr };
+// No Serbian emblem file yet, so Serbian pages use the English one.
+const emblems = { en: emblemEn, tr: emblemTr, sr: emblemEn };
 
 /** A strip of tape holding the card's corner; takes its colour from the text colour. */
 function Tape({ className }: { className?: string }) {
@@ -92,6 +94,10 @@ export function TapedFooter({ lang, t }: { lang: Locale; t: Dictionary }) {
                 </ul>
               </nav>
             ))}
+            <nav aria-label={t.footer.languageTitle} className="flex flex-col gap-3">
+              <h2 className={titleClass}>{t.footer.languageTitle}</h2>
+              <LanguageLinks lang={lang} linkClass={linkClass} />
+            </nav>
           </div>
         </div>
 

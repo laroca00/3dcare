@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
     openGraph: {
       type: "website",
       siteName: "3D Care",
-      locale: lang === "tr" ? "tr_TR" : "en_GB",
+      locale: { en: "en_GB", tr: "tr_TR", sr: "sr_RS" }[lang],
       title: t.meta.title,
       description: t.meta.description,
       images: shareImage(lang, t.meta.title),
@@ -42,7 +42,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
     // The site has one look: dark.
     <html lang={lang} data-theme="dark">
       <head>
-        <FontFaces extended={lang === "tr"} />
+        <FontFaces extended={lang !== "en"} />
       </head>
       <body>
         <SiteHeader lang={lang} t={t} />

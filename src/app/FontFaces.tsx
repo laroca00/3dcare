@@ -24,7 +24,7 @@ const css = Object.values(FILES)
   .map(({ file, range }) => face("Inter Variable", "100 900", file, range))
   .join("");
 
-/** Font declarations and preloads; Turkish pages also need the Latin Extended file. */
+/** Font declarations and preloads; Turkish and Serbian pages also need the Latin Extended file. */
 export function FontFaces({ extended }: { extended: boolean }) {
   for (const { file } of extended ? [FILES.latin, FILES.latinExt] : [FILES.latin]) {
     preload(`${basePath}/fonts/${file}`, { as: "font", type: "font/woff2", crossOrigin: "anonymous" });

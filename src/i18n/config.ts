@@ -1,12 +1,13 @@
 import { en } from "./en";
 import { tr } from "./tr";
+import { sr } from "./sr";
+import { locales, type Locale } from "./locales";
 
-export const locales = ["en", "tr"] as const;
-export type Locale = (typeof locales)[number];
+export { languageNames, locales, type Locale } from "./locales";
 
 export type Dictionary = typeof en;
 
-const dictionaries: Record<Locale, Dictionary> = { en, tr };
+const dictionaries: Record<Locale, Dictionary> = { en, tr, sr };
 
 export const hasLocale = (value: string): value is Locale =>
   (locales as readonly string[]).includes(value);

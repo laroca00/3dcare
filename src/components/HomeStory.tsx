@@ -731,7 +731,7 @@ export function HomeStory({ lang, t }: { lang: Locale; t: Dictionary["home"] }) 
           <path className="story__plan-dims" />
           <path className="story__plan-outline" />
           <text data-dim="diameter">{t.story.plan.diameter}</text>
-          <text data-dim="width">{`${new Intl.NumberFormat(lang).format(mugWidth(shape))} cm`}</text>
+          <text data-dim="width">{`${new Intl.NumberFormat(lang === "sr" ? "sr-Latn" : lang).format(mugWidth(shape))} cm`}</text>
           <text data-dim="height">{t.story.plan.height}</text>
           <g className="story__plan-circles">
             {WORDMARK.map((_, i) => (
